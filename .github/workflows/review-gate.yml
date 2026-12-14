@@ -1,0 +1,97 @@
+name: Review Gate
+
+# The one required check `review-gate`: it turns green only when the Claude
+# review lane and, for the risk classes this repo's Codex lane reviews, the
+# Codex review lane have both finished clean at the PR's current head. The
+# reusable workflow posts the check through the Checks API, so no job here
+# carries its name (never name a job `review-gate`).
+#
+# Mode comes from `review_gate:` in the BASE branch's .github/risk-paths.yml:
+# `enforce` posts `review-gate`, `shadow` posts `review-gate (shadow)`, which
+# no ruleset requires, and with no key the gate posts nothing. Require
+# `review-gate` only once the repo is in enforce.
+#
+# Install this file as .github/workflows/review-gate.yml. The gate finds the
+# lane runs by path and recognises edits to itself the same way, so where a
+# file lives elsewhere, set `gate_workflow`, `claude_workflow` and
+# `codex_workflow` under `with:` to its path; validate-required-checks.sh
+# then credits no producer for a required `review-gate` (it credits only a
+# file equal to this one, which sets none of them, at this path), so
+# keep the files where the templates put them in a repo that requires the
+# check.
+#
+# Triggers: the PR itself (pull_request_target; the reusable only calls the
+# API and never runs PR code), each review lane finishing (workflow_run), and
+# a three-hourly sweep plus a manual run. A PR opened with a workflow's
+# GITHUB_TOKEN fires no pull_request_target, so it gets the check only from
+# the sweep.
+#
+# Per-repo edits. validate-required-checks.sh credits a repo's copy of this
+# file only when it is .github/workflows/review-gate.yml and equals this file
+# but for three values: the ref after `@`, the sweep's minute
+# (`<0-59> */3 * * *`), and the order of `codex_classes`, the risk classes
+# this repo's Codex lane reviews: exactly blocked, sensitive and standard,
+# comma-separated, as the Codex caller template reviews them. A class missing
+# there lets that class's PRs pass the gate without waiting for Codex (it
+# fails OPEN, and shadow mode will not show it); a class listed that Codex
+# never reviews leaves the check pending or red on those PRs (it fails
+# closed, and shadow mode shows it).
+#
+# The gate reads this repo's .github/workflows/pr-codex-review.yml itself,
+# from each pull request's base branch, to learn the paths its Codex lane
+# ignores. There is nothing to copy here: a copy passed as an input would
+# make the file differ from this one, and it would not be credited.
+#
+# Permissions: the caller grants nothing by default and the one job grants
+# exactly what the reusable's `compute` job declares, because a called
+# workflow's permissions can never exceed its caller's. The secrets are mapped
+# by name: `secrets: inherit` passes nothing across organizations.
+#
+# Concurrency: at most one run per PR branch at a time for PR and lane events.
+# A newer event replaces a waiting one, which loses nothing because each run
+# recomputes the PR from scratch. The sweep and manual runs are outside these
+# groups, and the reusable tolerates two writers per head.
+#
+# The lane workflows must be named "PR Review" and "PR Codex Review", as their
+# templates are, for the workflow_run trigger to fire.
+
+on:
+  pull_request_target:
+    types:
+      [
+        opened,
+        synchronize,
+        reopened,
+        ready_for_review,
+        converted_to_draft,
+        edited,
+      ]
+  workflow_run:
+    workflows: ["PR Review", "PR Codex Review"]
+    types: [completed]
+  schedule:
+    - cron: "40 */3 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: review-gate-${{ github.event.pull_request.head.ref || github.event.workflow_run.head_branch || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    permissions:
+      checks: write
+      contents: read
+      pull-requests: read
+      issues: read
+      actions: read
+    uses: topcoder1/ci-workflows/.github/workflows/review-gate.yml@main
+    with:
+      # The classes this repo's pr-codex-review.yml reviews: these three, in
+      # any order (the validator credits no other list); see the header.
+      codex_classes: blocked,sensitive,standard
+    secrets:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
