@@ -93,3 +93,9 @@ trivial:
   - '.gitignore'
   - '.github/ISSUE_TEMPLATE/**'
   - 'docs/**'
+
+# The review gate (topcoder1/ci-workflows review-gate.yml) reads this key from the
+# base branch. shadow: it posts `review-gate (shadow)`, which no ruleset requires,
+# so nothing waits on it. enforce: it posts `review-gate`, which the ruleset then
+# requires. Absent: the gate posts nothing.
+review_gate: shadow
