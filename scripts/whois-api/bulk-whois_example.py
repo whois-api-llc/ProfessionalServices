@@ -16,7 +16,7 @@ Input is one domain per line. Blank lines and # comments are ignored.
 Cost is 1 credit per domain.
 
 Exit codes: 0 complete, 1 failed, 2 bad arguments or no key,
-3 saved but the job was not finished, 130 interrupted.
+3 saved but the job was unfinished or not checked, 130 interrupted.
 """
 
 import argparse
@@ -96,7 +96,8 @@ def attempt_post(endpoint, payload, timeout, consume):
             detail = exc.read(500).decode("utf-8", "replace").strip()
         except (OSError, http.client.HTTPException):
             detail = ""
-        message = f"{endpoint}: HTTP {exc.code} {detail or exc.reason}"
+        waited = time.monotonic() - started
+        message = f"{endpoint}: HTTP {exc.code} after {waited:.0f}s: {detail or exc.reason}"
         if exc.code in (408, 429) or exc.code >= 500:
             raise Transient(message) from exc
         raise ApiError(message) from exc
@@ -315,7 +316,7 @@ def main():
                              "used to list domains missing from the results")
     parser.add_argument("--request-id", help="resume an already submitted job (nothing is submitted)")
     parser.add_argument("--download-now", action="store_true",
-                        help="with --request-id: don't wait, save what is finished")
+                        help="with --request-id: skip status checks, save what is finished")
     parser.add_argument("--stall-timeout", type=float, default=600,
                         help="seconds without progress before saving what is finished; "
                              "0 waits until --max-wait (default: 600)")
@@ -363,18 +364,19 @@ def main():
         output = args.output or f"whois_{request_id}.csv"
         unfinished = 0
         if args.download_now:
-            data = get_records(api_key, request_id, 1, 1, args.timeout)
-            debug_status(data)
-            unfinished = data.get("recordsLeft")
-            log(f"Unfinished records: {unfinished} of {data.get('totalRecords')}")
-            if DEBUG and unfinished:
-                inspect_tail(api_key, request_id, int(data.get("totalRecords") or 0), args.timeout)
+            # No status check: on a stuck job that call can fail by itself.
+            unfinished = None
+            log("Requesting the download without checking job status; this can take a while")
         else:
             unfinished = wait_until_done(api_key, request_id, args.interval, args.max_wait,
                                          args.stall_timeout, args.timeout)
         download(api_key, request_id, output, args.timeout)
         report_csv(output, domains)
-        if unfinished != 0:
+        if unfinished is None:
+            log("Job status was not checked, so late records may be missing. To download again "
+                f"later at no cost: --request-id {request_id}")
+            return 3
+        if unfinished:
             log(f"Incomplete: the job was not finished ({unfinished} left). To check again later "
                 f"at no cost: --request-id {request_id}")
             return 3
