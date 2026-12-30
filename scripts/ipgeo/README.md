@@ -12,7 +12,7 @@ Requires Python 3.10+ and `pip install numpy`.
 python3 geoip_fast.py build geoip.csv geoip.wxgeo
 
 # 2a. Look up a few addresses (JSON output)
-python3 geoip_fast.py lookup geoip.wxgeo 8.8.8.8 2001:db8::1
+python3 geoip_fast.py lookup geoip.wxgeo 8.8.8.8
 
 # 2b. Look up a file with one IP per line; writes a CSV with the location columns added
 python3 geoip_fast.py bulk geoip.wxgeo ips.txt results.csv
@@ -20,6 +20,20 @@ python3 geoip_fast.py bulk geoip.wxgeo ips.txt results.csv
 
 `bulk` accepts `-` for stdin or stdout. Invalid addresses, and addresses the feed does not cover,
 get empty columns, so the output always has one row per input line.
+
+### IPv6
+
+IPv6 uses the same commands, but the file must be built from the **IPv6 feed**. A file built from the
+IPv4-only feed returns `null` for every IPv6 address.
+
+```
+python3 geoip_fast.py build geoip_v6.csv geoip_v6.wxgeo
+python3 geoip_fast.py lookup geoip_v6.wxgeo 2001:4860:4860::8888
+```
+
+Short and full spellings of an address both work (`2001:4860:4860::8888` or
+`2001:4860:4860:0000:0000:0000:0000:8888`). Leave out brackets and prefix lengths such as `/64`.
+For `bulk`, the input file can mix IPv4 and IPv6 addresses.
 
 ## How it works
 
@@ -58,6 +72,15 @@ ids = db.find(["8.8.8.8", "1.1.1.1"])      # many strings -> array of record ids
 db.record(ids[0])                          # record id -> dict
 
 ids = db.find_v4_ints(np.array([134744072], dtype=np.uint32))   # fastest: IPv4 already as integers
+```
+
+IPv6 works the same way, using a file built from the IPv6 feed:
+
+```python
+db6 = GeoDB("geoip_v6.wxgeo")
+
+db6.lookup("2001:4860:4860::8888")                         # dict, or None if not found
+ids = db6.find(["2001:4860:4860::8888", "2606:4700::1111"])  # many at once
 ```
 
 For many addresses, call `find` or `find_v4_ints` once with the whole batch. Calling `lookup` in a
