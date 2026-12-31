@@ -4,7 +4,7 @@
 
 Requires Python 3.10+ and `pip install numpy`.
 
-There are also [Rust](README-rust.md) and [Go](README-golang.md) versions in each directory. All three use the same commands and the same `.wxgeo` file, so a file built by one can be read by the others.
+There are also README-rust.md and README-golang.md versions in each language directory. All three use the same commands and the same `.wxgeo` file, so a file built by one can be read by the others.
 
 ## Quick start
 
