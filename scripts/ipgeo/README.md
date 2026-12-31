@@ -1,9 +1,10 @@
 # Fast IP geolocation lookups from the CSV feed
 
-`geoip_fast.py` converts the WhoisXML API IP Geolocation CSV into one compact file, then looks up
-IPv4 and IPv6 addresses against it: one at a time, or millions per second in bulk.
+`geoip_fast.py` converts the WhoisXML API IP Geolocation CSV into one compact file, then looks up IPv4 and IPv6 addresses against it: one at a time, or millions per second in bulk.
 
 Requires Python 3.10+ and `pip install numpy`.
+
+There are also [Rust](README-rust.md) and [Go](README-golang.md) versions in each directory. All three use the same commands and the same `.wxgeo` file, so a file built by one can be read by the others.
 
 ## Quick start
 
@@ -61,18 +62,28 @@ Three things make it fast:
 ## Use it from Python
 
 ```python
+import ipaddress
 import numpy as np
 from geoip_fast import GeoDB
 
 db = GeoDB("geoip.wxgeo")
 
-db.lookup("8.8.8.8")                       # dict, or None if not found
+# One address: returns a dict, or None if not found
+print(db.lookup("8.8.8.8"))
 
-ids = db.find(["8.8.8.8", "1.1.1.1"])      # many strings -> array of record ids, -1 = not found
-db.record(ids[0])                          # record id -> dict
+# Many addresses as text
+ips = ["8.8.8.8", "1.1.1.1"]
+for ip, rec_id in zip(ips, db.find(ips)):
+    print(ip, db.record(rec_id))
 
-ids = db.find_v4_ints(np.array([134744072], dtype=np.uint32))   # fastest: IPv4 already as integers
+# Many IPv4 addresses already held as integers (fastest)
+ints = np.array([134744072, 16843009], dtype=np.uint32)
+for n, rec_id in zip(ints, db.find_v4_ints(ints)):
+    print(ipaddress.IPv4Address(int(n)), db.record(rec_id))
 ```
+
+`find` and `find_v4_ints` return **record ids, not IP addresses**. There is one id per input, in the
+same order, and -1 means not found. Pass an id to `db.record()` to get the location.
 
 IPv6 works the same way, using a file built from the IPv6 feed:
 
